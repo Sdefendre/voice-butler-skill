@@ -1,20 +1,20 @@
 ---
-name: voice-butler
-description: Toggle voice notifications with a British butler persona. Use /voice to enable or disable spoken summaries when Claude finishes responding. The same hook can be wired to OpenAI Codex through notify.
+name: voice
+description: Toggle voice notifications with a British butler persona. Use /voice to enable or disable spoken summaries when Claude finishes responding. The same hook also works with OpenAI Codex and Gemini CLI.
 user-invocable: true
 ---
 
 # Voice Butler - British Butler Voice Notifications
 
-A voice delivers a concise spoken summary when Claude finishes responding,
-creating a hands-free coding experience. Pocket TTS is the default engine. Set
-`CLAUDE_TTS_MODEL=kokoro` for the British butler voice (`bm_george`).
+A local voice delivers a short spoken summary when your coding agent finishes
+responding. Pocket TTS is the default engine. Set `CLAUDE_TTS_MODEL=kokoro` for
+the British butler voice (`bm_george`).
 
 ## Instructions
 
 When the user invokes `/voice`, toggle the voice notification feature:
 
-1. Check the current state by looking for the file `~/.claude/voice-enabled`
+1. Check the current state by looking for `~/.claude/voice-enabled`
 2. Toggle the state:
    - If the file exists, delete it (disable voice)
    - If the file doesn't exist, create it (enable voice)
@@ -34,8 +34,9 @@ After toggling, tell the user:
 ## Features
 
 - **Context-Aware Closers**: Adapts based on what was done (file created, edited, error fixed, search results)
-- **Smart Summaries**: Scores sentences, strips markdown, limits the summary to 100 words by default
-- **Adjustable Delivery**: Kokoro generates at 1.3x by default, playback runs through `afplay` at 1.5x
+- **Smart Summaries**: Strips code blocks and markdown, scores sentences, and enforces the word limit
+- **Non-Blocking Playback**: Runs in the background so the CLI never stalls, and stops overlapping playback automatically
+- **Automatic Fallback**: Falls back to macOS `say -v Daniel` if `mlx-audio` is unavailable
 
 ## Requirements
 
@@ -48,14 +49,6 @@ https://github.com/Sdefendre/voice-butler-skill run:
 
 Or install manually:
 1. Copy `hooks/voice-hook.sh` to `~/.claude/hooks/` and make it executable
-2. Install mlx-audio for the Homebrew Python 3.11:
-   `/opt/homebrew/bin/python3.11 -m pip install mlx-audio`
-3. Add the `Stop` hook to `~/.claude/settings.json` (see `README.md` for the
-   current JSON)
-
-## Use Cases
-
-- **Multitasking**: Work on other tasks while Claude processes long requests
-- **Accessibility**: Audio feedback for users who prefer spoken output
-- **Long-running tasks**: Get notified when builds, tests, or complex operations complete
-- **Hands-free workflow**: Ideal when you're away from the keyboard
+2. Copy `SKILL.md` to `~/.claude/skills/voice/SKILL.md`
+3. Install `mlx-audio` in a virtualenv and point `VOICE_BUTLER_PYTHON` at its Python (or use `/opt/homebrew/bin/python3.11`)
+4. Add the `Stop` hook to `~/.claude/settings.json` (see `README.md`)

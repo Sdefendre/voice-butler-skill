@@ -24,7 +24,8 @@ echo "================================"
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLAUDE_DIR="$HOME/.claude"
 HOOKS_DIR="$CLAUDE_DIR/hooks"
-SKILLS_DIR="$CLAUDE_DIR/skills/voice-butler"
+SKILLS_DIR="$CLAUDE_DIR/skills/voice"
+LEGACY_SKILLS_DIR="$CLAUDE_DIR/skills/voice-butler"
 HOOK_PATH="$HOOKS_DIR/voice-hook.sh"
 
 # Create directories
@@ -36,18 +37,23 @@ echo "Installing voice hook..."
 cp "$SKILL_DIR/hooks/voice-hook.sh" "$HOOK_PATH"
 chmod +x "$HOOK_PATH"
 
-# Install the skill so /voice works
+# Install the skill so /voice works (and clean up legacy /voice-butler dir if present)
 echo "Installing /voice skill..."
 cp "$SKILL_DIR/SKILL.md" "$SKILLS_DIR/SKILL.md"
+if [ -d "$LEGACY_SKILLS_DIR" ]; then
+    rm -rf "$LEGACY_SKILLS_DIR"
+fi
 
 # Check dependencies. This script does not install packages into your Python.
 echo "Checking dependencies..."
 if ! "$PYTHON" -c "import mlx_audio" 2>/dev/null; then
     echo "  WARNING: mlx-audio is not importable from $PYTHON"
-    echo "  The hook will not speak until it is installed. Install it yourself with:"
-    echo "    $PYTHON -m pip install mlx-audio"
-    echo "  (If pip refuses because the environment is externally managed, use a"
-    echo "   virtualenv and point VOICE_BUTLER_PYTHON at its python.)"
+    echo "  The hook will fall back to macOS 'say' until mlx-audio is installed."
+    echo "  Install it in a virtualenv, then export VOICE_BUTLER_PYTHON:"
+    echo "    $PYTHON -m venv ~/.venvs/voice-butler"
+    echo "    ~/.venvs/voice-butler/bin/pip install mlx-audio"
+    # shellcheck disable=SC2016
+    echo '    export VOICE_BUTLER_PYTHON="$HOME/.venvs/voice-butler/bin/python"'
 else
     echo "  mlx-audio is available in $PYTHON"
 fi
@@ -56,6 +62,7 @@ fi
 SETTINGS_FILE="$CLAUDE_DIR/settings.json"
 echo "Configuring Claude Code hook..."
 
+# shellcheck disable=SC2016
 VOICE_BUTLER_SETTINGS="$SETTINGS_FILE" \
 VOICE_BUTLER_HOOK_CMD='$HOME/.claude/hooks/voice-hook.sh' \
 "$CONFIG_PYTHON" << 'PYCONFIG'
@@ -88,7 +95,7 @@ def is_current_entry(entry):
 settings = {}
 if os.path.exists(settings_file):
     try:
-        with open(settings_file) as f:
+        with open(settings_file, encoding="utf-8") as f:
             settings = json.load(f)
     except json.JSONDecodeError as exc:
         print(f"  ERROR: {settings_file} is not valid JSON ({exc}).")
@@ -117,7 +124,6 @@ for event, groups in list(hooks.items()):
     kept = []
     for group in groups:
         if is_legacy_entry(group):
-            # Old-format voice-hook entry: a bare object or a plain string.
             found_legacy = True
             continue
         if isinstance(group, dict) and isinstance(group.get("hooks"), list):
@@ -159,7 +165,7 @@ if changed:
     mode = os.stat(settings_file).st_mode & 0o777 if os.path.exists(settings_file) else None
     fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".settings-", suffix=".json")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(settings, f, indent=2)
             f.write("\n")
         if mode is not None:
