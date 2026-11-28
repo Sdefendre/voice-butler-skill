@@ -1,12 +1,14 @@
 ---
 name: voice-butler
-description: Toggle voice notifications with a British butler persona. Use /voice to enable or disable spoken summaries when Claude finishes responding. When enabled, a butler voice speaks a concise summary of completed tasks. Works with both Claude Code and OpenAI Codex CLI.
+description: Toggle voice notifications with a British butler persona. Use /voice to enable or disable spoken summaries when Claude finishes responding. The same hook can be wired to OpenAI Codex through notify.
 user-invocable: true
 ---
 
 # Voice Butler - British Butler Voice Notifications
 
-A British butler voice delivers concise summaries when Claude finishes responding, creating a hands-free coding experience.
+A voice delivers a concise spoken summary when Claude finishes responding,
+creating a hands-free coding experience. Pocket TTS is the default engine. Set
+`CLAUDE_TTS_MODEL=kokoro` for the British butler voice (`bm_george`).
 
 ## Instructions
 
@@ -26,30 +28,30 @@ Use the Bash tool to:
 - Disable: `rm ~/.claude/voice-enabled`
 
 After toggling, tell the user:
-- **Enabled:** "Voice notifications enabled. You'll hear a British butler speak a summary when I finish responding."
+- **Enabled:** "Voice notifications enabled. You'll hear a summary when I finish responding."
 - **Disabled:** "Voice notifications disabled."
 
 ## Features
 
-- **Random Butler Openers**: 12 pre-cached phrases like "Very good, sir", "Splendid, sir", "Indeed, sir"
 - **Context-Aware Closers**: Adapts based on what was done (file created, edited, error fixed, search results)
-- **Smart Summaries**: Extracts first and last sentences, limited to 40 words
-- **Optimized Playback**: 1.5x speed for snappy delivery
+- **Smart Summaries**: Scores sentences, strips markdown, limits the summary to 100 words by default
+- **Adjustable Delivery**: Kokoro generates at 1.3x by default, playback runs through `afplay` at 1.5x
 
 ## Requirements
 
-This skill requires the voice-butler hook to be installed. If not installed, run:
+This skill needs the voice-butler Stop hook installed. From a clone of
+https://github.com/Sdefendre/voice-butler-skill run:
 
 ```bash
-# Run the installer from this skill's directory
-~/.claude/skills/voice-butler/scripts/install.sh
+./scripts/install.sh
 ```
 
 Or install manually:
-1. Copy `hooks/voice-hook.sh` to `~/.claude/hooks/`
-2. Install Kokoro TTS: `pip install mlx-audio`
-3. Generate cached openers: `python3 ~/.claude/skills/voice-butler/scripts/generate-openers.py`
-4. Add hook to `~/.claude/settings.json`
+1. Copy `hooks/voice-hook.sh` to `~/.claude/hooks/` and make it executable
+2. Install mlx-audio for the Homebrew Python 3.11:
+   `/opt/homebrew/bin/python3.11 -m pip install mlx-audio`
+3. Add the `Stop` hook to `~/.claude/settings.json` (see `README.md` for the
+   current JSON)
 
 ## Use Cases
 

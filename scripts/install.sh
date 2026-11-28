@@ -1,8 +1,21 @@
 #!/bin/bash
 # Voice Butler Skill Installer
-# Installs the voice notification hook and generates cached audio files
+# Installs the Stop hook and the /voice skill for Claude Code.
 
-set -e
+set -euo pipefail
+
+# mlx-audio is installed against this interpreter (Homebrew Python on Apple Silicon).
+PYTHON="${VOICE_BUTLER_PYTHON:-/opt/homebrew/bin/python3.11}"
+
+# Settings edits only need the standard library, so fall back to any python3.
+CONFIG_PYTHON="$PYTHON"
+if ! command -v "$CONFIG_PYTHON" >/dev/null 2>&1; then
+    CONFIG_PYTHON="$(command -v python3 || true)"
+fi
+if [ -z "$CONFIG_PYTHON" ]; then
+    echo "ERROR: no python3 found, so settings.json cannot be configured." >&2
+    exit 1
+fi
 
 echo "Installing Voice Butler Skill..."
 echo "================================"
@@ -11,98 +24,162 @@ echo "================================"
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLAUDE_DIR="$HOME/.claude"
 HOOKS_DIR="$CLAUDE_DIR/hooks"
-CACHE_DIR="$CLAUDE_DIR/voice-cache"
+SKILLS_DIR="$CLAUDE_DIR/skills/voice-butler"
+HOOK_PATH="$HOOKS_DIR/voice-hook.sh"
 
 # Create directories
 mkdir -p "$HOOKS_DIR"
-mkdir -p "$CACHE_DIR"
+mkdir -p "$SKILLS_DIR"
 
 # Copy hook script
 echo "Installing voice hook..."
-cp "$SKILL_DIR/hooks/voice-hook.sh" "$HOOKS_DIR/voice-hook.sh"
-chmod +x "$HOOKS_DIR/voice-hook.sh"
+cp "$SKILL_DIR/hooks/voice-hook.sh" "$HOOK_PATH"
+chmod +x "$HOOK_PATH"
 
-# Check for Python and install mlx-audio if needed
+# Install the skill so /voice works
+echo "Installing /voice skill..."
+cp "$SKILL_DIR/SKILL.md" "$SKILLS_DIR/SKILL.md"
+
+# Check dependencies. This script does not install packages into your Python.
 echo "Checking dependencies..."
-if ! /opt/homebrew/bin/python3.11 -c "import mlx_audio" 2>/dev/null; then
-    echo "Installing mlx-audio (Kokoro TTS)..."
-    /opt/homebrew/bin/python3.11 -m pip install mlx-audio
+if ! "$PYTHON" -c "import mlx_audio" 2>/dev/null; then
+    echo "  WARNING: mlx-audio is not importable from $PYTHON"
+    echo "  The hook will not speak until it is installed. Install it yourself with:"
+    echo "    $PYTHON -m pip install mlx-audio"
+    echo "  (If pip refuses because the environment is externally managed, use a"
+    echo "   virtualenv and point VOICE_BUTLER_PYTHON at its python.)"
+else
+    echo "  mlx-audio is available in $PYTHON"
 fi
 
-# Copy and run opener generator
-echo "Generating cached butler openers..."
-cp "$SKILL_DIR/scripts/generate-openers.py" "$CACHE_DIR/generate-openers.py"
-/opt/homebrew/bin/python3.11 "$CACHE_DIR/generate-openers.py"
-
-# Configure Claude Code hook in settings.json
+# Configure the Claude Code Stop hook in settings.json
 SETTINGS_FILE="$CLAUDE_DIR/settings.json"
 echo "Configuring Claude Code hook..."
 
-if [ -f "$SETTINGS_FILE" ]; then
-    # Check if hook already exists
-    if grep -q "voice-hook.sh" "$SETTINGS_FILE"; then
-        echo "Hook already configured in settings.json"
-    else
-        # Add hook to existing settings
-        /opt/homebrew/bin/python3.11 << 'PYCONFIG'
+VOICE_BUTLER_SETTINGS="$SETTINGS_FILE" \
+VOICE_BUTLER_HOOK_CMD='$HOME/.claude/hooks/voice-hook.sh' \
+"$CONFIG_PYTHON" << 'PYCONFIG'
 import json
 import os
+import sys
+import tempfile
 
-settings_file = os.path.expanduser("~/.claude/settings.json")
-with open(settings_file, 'r') as f:
-    settings = json.load(f)
+settings_file = os.environ["VOICE_BUTLER_SETTINGS"]
+hook_cmd = os.environ["VOICE_BUTLER_HOOK_CMD"]
+timeout_seconds = 120  # seconds, not milliseconds
 
-# Add stop hook if not present
-if 'hooks' not in settings:
-    settings['hooks'] = {}
-if 'stop' not in settings['hooks']:
-    settings['hooks']['stop'] = []
 
-# Check if hook already exists
-hook_cmd = "~/.claude/hooks/voice-hook.sh"
-hook_exists = any(
-    (isinstance(h, dict) and h.get('command') == hook_cmd) or
-    (isinstance(h, str) and hook_cmd in h)
-    for h in settings['hooks']['stop']
-)
+def mentions_hook(value):
+    return isinstance(value, str) and "voice-hook.sh" in value
 
-if not hook_exists:
-    settings['hooks']['stop'].append({
-        "command": hook_cmd,
-        "timeout": 30000
-    })
-    with open(settings_file, 'w') as f:
-        json.dump(settings, f, indent=2)
-    print("Hook added to settings.json")
-else:
-    print("Hook already configured")
+
+def is_legacy_entry(entry):
+    """Old shape: a bare {command, timeout} object or a plain string."""
+    if isinstance(entry, str):
+        return mentions_hook(entry)
+    return isinstance(entry, dict) and "hooks" not in entry and mentions_hook(entry.get("command"))
+
+
+def is_current_entry(entry):
+    """Current shape: {type: "command", command: "..."} inside a matcher group."""
+    return isinstance(entry, dict) and mentions_hook(entry.get("command"))
+
+
+settings = {}
+if os.path.exists(settings_file):
+    try:
+        with open(settings_file) as f:
+            settings = json.load(f)
+    except json.JSONDecodeError as exc:
+        print(f"  ERROR: {settings_file} is not valid JSON ({exc}).")
+        print("  Left it untouched. Fix the file and run the installer again.")
+        sys.exit(1)
+
+if not isinstance(settings, dict):
+    print(f"  ERROR: {settings_file} does not contain a JSON object. Left it untouched.")
+    sys.exit(1)
+
+hooks = settings.get("hooks")
+if hooks is None:
+    hooks = {}
+elif not isinstance(hooks, dict):
+    print("  ERROR: 'hooks' in settings.json is not an object. Left it untouched.")
+    sys.exit(1)
+
+found_current = False
+found_legacy = False
+cleaned = {}
+
+for event, groups in list(hooks.items()):
+    if not isinstance(groups, list):
+        cleaned[event] = groups
+        continue
+    kept = []
+    for group in groups:
+        if is_legacy_entry(group):
+            # Old-format voice-hook entry: a bare object or a plain string.
+            found_legacy = True
+            continue
+        if isinstance(group, dict) and isinstance(group.get("hooks"), list):
+            inner = []
+            for handler in group["hooks"]:
+                if isinstance(handler, str) and mentions_hook(handler):
+                    found_legacy = True
+                    continue
+                if is_current_entry(handler):
+                    found_current = True
+                inner.append(handler)
+            group = dict(group, hooks=inner)
+        kept.append(group)
+    if kept:
+        cleaned[event] = kept
+
+settings["hooks"] = cleaned
+hooks = cleaned
+
+changed = False
+if found_legacy:
+    print("  Removed an old-format voice-hook entry (lowercase 'stop' or a bare command object).")
+
+if not found_current:
+    hooks.setdefault("Stop", []).append(
+        {"hooks": [{"type": "command", "timeout": timeout_seconds, "command": hook_cmd}]}
+    )
+    changed = True
+    print("  Added the Stop hook to settings.json")
+elif found_legacy:
+    changed = True
+    print("  Voice hook already configured; cleaned the old entry")
+
+if not changed:
+    print("  Voice hook already configured in settings.json")
+
+if changed:
+    directory = os.path.dirname(settings_file) or "."
+    mode = os.stat(settings_file).st_mode & 0o777 if os.path.exists(settings_file) else None
+    fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".settings-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(settings, f, indent=2)
+            f.write("\n")
+        if mode is not None:
+            os.chmod(tmp_path, mode)
+        os.replace(tmp_path, settings_file)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 PYCONFIG
-    fi
-else
-    # Create new settings file with hook
-    cat > "$SETTINGS_FILE" << 'JSON'
-{
-  "hooks": {
-    "stop": [
-      {
-        "command": "~/.claude/hooks/voice-hook.sh",
-        "timeout": 30000
-      }
-    ]
-  }
-}
-JSON
-    echo "Created settings.json with hook configuration"
-fi
 
 echo ""
 echo "Installation complete!"
 echo "======================"
 echo ""
 echo "Usage:"
-echo "  /voice         - Toggle voice notifications on/off"
-echo "  The butler will speak when Claude finishes responding."
+echo "  /voice         - Toggle voice notifications on/off in Claude Code"
+echo "  The hook speaks a summary when Claude finishes responding, once enabled."
 echo ""
-echo "To also enable for OpenAI Codex, add this to ~/.codex/config.toml:"
-echo '  notify = ["bash", "-c", "~/.claude/hooks/voice-hook.sh \"$0\""]'
+echo "To also use it with OpenAI Codex, add this line to ~/.codex/config.toml,"
+echo "replacing /Users/YOU with your home directory (Codex does not expand ~):"
+echo '  notify = ["/Users/YOU/.claude/hooks/voice-hook.sh"]'
 echo ""
