@@ -192,7 +192,7 @@ python3 -m unittest discover -s tests -v   # unit and installer tests
 shellcheck hooks/voice-hook.sh scripts/install.sh scripts/uninstall.sh
 ```
 
-Both commands are what CI runs on every push and pull request.
+CI runs both commands on pushes to `main` and on pull requests.
 
 ## File structure
 
