@@ -1,5 +1,7 @@
 # Voice Butler
 
+A local text-to-speech Stop hook that reads a short spoken summary when your coding agent finishes.
+
 A British butler voice for your coding agent. When Claude Code, OpenAI Codex, or
 Gemini CLI finishes a reply, a [Stop hook](https://code.claude.com/docs/en/hooks)
 speaks a short summary of what it just did, with a butler-flavored closing line.
@@ -183,6 +185,15 @@ hooks intact.
 - **Codex ignores the setting.** `notify` only works from
   `~/.codex/config.toml`, and it needs an absolute path.
 
+## Development
+
+```bash
+python3 -m unittest discover -s tests -v   # unit and installer tests
+shellcheck hooks/voice-hook.sh scripts/install.sh scripts/uninstall.sh
+```
+
+CI runs both commands on pushes to `main` and on pull requests.
+
 ## File structure
 
 ```text
@@ -190,6 +201,7 @@ voice-butler-skill/
 ├── README.md
 ├── LICENSE
 ├── SKILL.md                      # /voice skill, copied to ~/.claude/skills/voice/
+├── .github/workflows/ci.yml      # shellcheck plus unit tests
 ├── hooks/
 │   └── voice-hook.sh             # Stop / notify hook for Claude Code, Codex, and Gemini CLI
 ├── scripts/
@@ -199,9 +211,11 @@ voice-butler-skill/
     └── test_voice_butler.py      # Unit and installer tests
 ```
 
-## License
+## Contributing
 
-MIT. See [LICENSE](LICENSE). Use it, fork it, change it.
+Issues and pull requests are welcome. Run the two checks in Development before
+opening a PR, and keep changes to the hook, installer, and tests small enough to
+review in one sitting.
 
 ## Credits
 
@@ -209,3 +223,7 @@ MIT. See [LICENSE](LICENSE). Use it, fork it, change it.
   Silicon
 - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) for the `bm_george`
   butler voice
+
+## License
+
+[MIT](LICENSE) © Steve Defendre
