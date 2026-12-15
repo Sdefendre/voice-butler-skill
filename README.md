@@ -192,7 +192,7 @@ python3 -m unittest discover -s tests -v   # unit and installer tests
 shellcheck hooks/voice-hook.sh scripts/install.sh scripts/uninstall.sh
 ```
 
-CI runs both commands on pushes to `main` and on pull requests.
+Run these checks from the repository root with Python 3 and ShellCheck installed. [CI](.github/workflows/ci.yml) runs both commands on pushes to `main` and on pull requests.
 
 ## File structure
 
