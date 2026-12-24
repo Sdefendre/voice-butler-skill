@@ -127,6 +127,23 @@ class VoiceHookTests(unittest.TestCase):
         self.assertEqual(result["model"], "pocket")
         self.assertEqual(result["playback_speed"], 1.5)
 
+    def test_cleans_up_temp_input_file_without_stderr(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            env = os.environ.copy()
+            env["HOME"] = str(self.home)
+            env["TMPDIR"] = tmp_dir
+            env["VOICE_BUTLER_PYTHON"] = sys.executable
+            env["VOICE_BUTLER_DRY_RUN"] = "1"
+            proc = subprocess.run(
+                ["bash", str(HOOK_PATH), json.dumps({"last-assistant-message": "Fixed cleanup."})],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(proc.stderr, "")
+            self.assertEqual(list(Path(tmp_dir).iterdir()), [])
+
 
 class InstallerTests(unittest.TestCase):
     def setUp(self):
