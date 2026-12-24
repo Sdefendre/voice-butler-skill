@@ -90,6 +90,32 @@ class VoiceHookTests(unittest.TestCase):
         self.assertEqual(result["platform"], "claude")
         self.assertIn("Updated hooks/voice-hook.sh", result["summary"])
 
+    def test_claude_transcript_ignores_trailing_tool_use_only_assistant_entry(self):
+        transcript = self.home / "transcript_tool.jsonl"
+        entries = [
+            {"type": "user", "message": {"content": "Fix it"}},
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "Fixed the auth timeout in server.py."}
+                    ]
+                },
+            },
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {"type": "tool_use", "name": "Bash", "input": {"command": "pytest"}}
+                    ]
+                },
+            },
+        ]
+        transcript.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+        result = self.run_hook({"transcript_path": str(transcript)})
+        self.assertEqual(result["platform"], "claude")
+        self.assertIn("Fixed the auth timeout in server.py.", result["summary"])
+
     def test_bullet_list_strips_markdown_and_enforces_word_limit(self):
         msg = (
             "Here is what changed:\n"

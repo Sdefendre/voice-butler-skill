@@ -294,10 +294,12 @@ def get_assistant_message(data):
                 try:
                     e = json.loads(line.strip())
                     if e.get("type") == "assistant":
-                        last_message_texts = []
+                        entry_texts = []
                         for b in e.get("message", {}).get("content", []):
-                            if b.get("type") == "text" and b.get("text", "").strip():
-                                last_message_texts.append(b["text"].strip())
+                            if isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").strip():
+                                entry_texts.append(b["text"].strip())
+                        if entry_texts:
+                            last_message_texts = entry_texts
                 except Exception:
                     pass
         if last_message_texts:
