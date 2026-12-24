@@ -133,9 +133,16 @@ for event, groups in list(hooks.items()):
                     found_legacy = True
                     continue
                 if is_current_entry(handler):
-                    found_current = True
+                    if event == "Stop":
+                        found_current = True
+                    elif event == "stop":
+                        found_legacy = True
+                        continue
                 inner.append(handler)
-            group = dict(group, hooks=inner)
+            if inner:
+                group = dict(group, hooks=inner)
+            elif group["hooks"]:
+                continue
         kept.append(group)
     if kept:
         cleaned[event] = kept

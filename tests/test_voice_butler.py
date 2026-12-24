@@ -186,6 +186,38 @@ class InstallerTests(unittest.TestCase):
         commands_after = [h["command"] for g in settings_after["hooks"]["Stop"] for h in g["hooks"]]
         self.assertEqual(commands_after, ["echo keep-me"])
 
+    def test_install_migrates_lowercase_stop_and_drops_empty_legacy_groups(self):
+        claude_dir = self.home / ".claude"
+        claude_dir.mkdir(parents=True, exist_ok=True)
+        settings_path = claude_dir / "settings.json"
+        settings_path.write_text(
+            json.dumps(
+                {
+                    "hooks": {
+                        "stop": [
+                            {
+                                "hooks": [
+                                    {"type": "command", "command": "$HOME/.claude/hooks/voice-hook.sh"}
+                                ]
+                            }
+                        ],
+                        "Stop": [{"hooks": ["$HOME/.claude/hooks/voice-hook.sh"]}],
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        subprocess.run(["bash", str(INSTALL_PATH)], env=self.env(), check=True, capture_output=True)
+
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        self.assertNotIn("stop", settings["hooks"])
+        self.assertEqual(len(settings["hooks"]["Stop"]), 1)
+        self.assertEqual(
+            settings["hooks"]["Stop"][0]["hooks"],
+            [{"type": "command", "timeout": 120, "command": "$HOME/.claude/hooks/voice-hook.sh"}],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
