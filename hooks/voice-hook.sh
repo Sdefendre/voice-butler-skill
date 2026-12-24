@@ -24,7 +24,6 @@ fi
 
 run_voice_worker() {
     local input_file="$1"
-    trap 'rm -f "$input_file"' EXIT
 
     "$PYTHON" - "$input_file" << 'PY'
 import datetime
@@ -454,9 +453,13 @@ PY
 
 # Run synchronously in dry-run or explicit sync mode; otherwise detach so the CLI never blocks.
 if [ -n "${VOICE_BUTLER_DRY_RUN:-}" ] || [ -n "${VOICE_BUTLER_SYNC:-}" ]; then
+    trap 'rm -f "$TMPFILE"' EXIT
     run_voice_worker "$TMPFILE"
 else
-    (run_voice_worker "$TMPFILE") >/dev/null 2>&1 &
+    (
+        trap 'rm -f "$TMPFILE"' EXIT
+        run_voice_worker "$TMPFILE"
+    ) >/dev/null 2>&1 &
 fi
 
 exit 0
